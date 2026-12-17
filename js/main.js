@@ -104,7 +104,9 @@ function bellySVG(small) {
   }).join('');
   const gx = goal * w + 1;
   const flag = `<g transform="translate(${gx} 0)"><line x1="0" y1="2" x2="0" y2="28" stroke="#2f7a45" stroke-width="1.6" stroke-linecap="round"/><path d="M0.8 2.5 L9 5.5 L0.8 8.5 Z" fill="#3f9a5a"/></g>`;
-  return `<svg class="belly" viewBox="0 0 ${n * w + 4} 30" aria-hidden="true">${cups}${flag}</svg>`;
+  // 目標の旗の下に「満腹ライン」（シート上部の小さいゲージでは出さない）
+  const label = small ? '' : `<text x="${Math.min(gx, n * w + 4 - 26)}" y="39" text-anchor="middle" class="belly-label">満腹ライン</text>`;
+  return `<svg class="belly" viewBox="0 0 ${n * w + 4} ${small ? 30 : 42}" aria-hidden="true">${cups}${flag}${label}</svg>`;
 }
 
 function fullWordOf() {
@@ -129,7 +131,7 @@ function hud() {
       <div class="g-clock ${lowTime ? 'low' : ''}" role="img" aria-label="ちひろの帰宅まで あと${state.time}分">
         ${clockSVG(state.time / state.stage.time, 40)}<span>帰宅まで<b>あと${state.time}分</b></span></div>
       <div class="g-belly ${cleared ? 'cleared' : ''}" role="img" aria-label="お腹：${fullWordOf()}">
-        ${bellySVG(false)}<span>${fullWordOf()}</span></div>
+        ${bellySVG(false)}</div>
     </div>
   </header>`;
 }
@@ -435,8 +437,8 @@ function titleScreen() {
       <h1 class="title-logo"><img src="assets/logo.webp" alt="「プリン」は絶対食べるなよ！！"></h1>
     </div>
     <div class="title-note">
-      <img src="assets/chihiro/smug.webp" alt="">
-      <p>冷蔵庫のもの、食べていいよ。<br>でも、言いつけは絶対ね！</p>
+      <figure><img src="assets/chihiro/smug.webp" alt=""><figcaption>ちひろ</figcaption></figure>
+      <p>ちひろのものには<br>手をつけるなよ！</p>
     </div>
     <button class="start" data-start="1">冷蔵庫を開ける</button>
   </section>`;
