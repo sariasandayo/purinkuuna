@@ -68,18 +68,56 @@ const itemName = (it) => {
 };
 
 // ---- 描画 ---------------------------------------------------------
+// 帰宅までの時計：残り時間を赤い扇形で見せる（キッチンタイマーの目盛り）
+function clockSVG(frac, size) {
+  const f = Math.max(0, Math.min(1, frac));
+  const a = f * Math.PI * 2;
+  const x = 20 + 15 * Math.sin(a);
+  const y = 20 - 15 * Math.cos(a);
+  const wedge = f >= 0.999
+    ? '<circle cx="20" cy="20" r="15" fill="#e8705a"/>'
+    : f > 0 ? `<path d="M20 20 L20 5 A15 15 0 ${f > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z" fill="#e8705a"/>` : '';
+  const ticks = Array.from({ length: 12 }, (_, i) => {
+    const t = (i / 12) * Math.PI * 2;
+    const r1 = i % 3 ? 16.5 : 15.5;
+    return `<line x1="${(20 + r1 * Math.sin(t)).toFixed(2)}" y1="${(20 - r1 * Math.cos(t)).toFixed(2)}" x2="${(20 + 18 * Math.sin(t)).toFixed(2)}" y2="${(20 - 18 * Math.cos(t)).toFixed(2)}"/>`;
+  }).join('');
+  return `<svg class="clock" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">
+    <circle cx="20" cy="20" r="19" fill="#fffdf7" stroke="#8a6a44" stroke-width="2"/>${wedge}
+    <g stroke="#8a6a44" stroke-width="1.2" stroke-linecap="round">${ticks}</g>
+    <circle cx="20" cy="20" r="2.2" fill="#5a4630"/></svg>`;
+}
+
+// お腹のゲージ：1個分ずつのカップを並べ、食べた分だけプリン色で満たす。目標のところに旗
+function bellySVG(small) {
+  const per = RULES.fullPerItem;
+  const n = Math.round(RULES.fullMax / per);
+  const goal = state.stage.fullTarget / per;
+  const w = 22;
+  const cups = Array.from({ length: n }, (_, i) => {
+    const fill = Math.max(0, Math.min(1, (state.full - i * per) / per));
+    const x = i * w + 2;
+    const h = 16 * fill;
+    return `<g transform="translate(${x} 6)">
+      <path d="M1 2 H17 L15 20 H3 Z" fill="${i < goal ? '#fff6dc' : '#f1ece2'}" stroke="#b49a72" stroke-width="1.4" stroke-linejoin="round"/>
+      ${fill > 0 ? `<clipPath id="bc${small ? 's' : ''}${i}"><path d="M1 2 H17 L15 20 H3 Z"/></clipPath><rect clip-path="url(#bc${small ? 's' : ''}${i})" x="0" y="${20 - h}" width="18" height="${h}" fill="#f2b84b"/><rect clip-path="url(#bc${small ? 's' : ''}${i})" x="0" y="${20 - h}" width="18" height="${Math.min(3, h)}" fill="#a8582a"/>` : ''}</g>`;
+  }).join('');
+  const gx = goal * w + 1;
+  const flag = `<g transform="translate(${gx} 0)"><line x1="0" y1="2" x2="0" y2="28" stroke="#2f7a45" stroke-width="1.6" stroke-linecap="round"/><path d="M0.8 2.5 L9 5.5 L0.8 8.5 Z" fill="#3f9a5a"/></g>`;
+  // 目標の旗の下に「満腹ライン」（シート上部の小さいゲージでは出さない）
+  const label = small ? '' : `<text x="${Math.min(gx, n * w + 4 - 26)}" y="39" text-anchor="middle" class="belly-label">満腹ライン</text>`;
+  return `<svg class="belly" viewBox="0 0 ${n * w + 4} ${small ? 30 : 42}" aria-hidden="true">${cups}${flag}${label}</svg>`;
+}
+
+function fullWordOf() {
+  if (state.full >= RULES.fullMax) return '限界';
+  if (state.full >= state.stage.fullTarget) return '満足！';
+  return 'おなかぺこぺこ';
+}
+
 function hud() {
-  const tPct = (state.time / state.stage.time) * 100;
-  const fPct = (state.full / RULES.fullMax) * 100;
-  const tgt = (state.stage.fullTarget / RULES.fullMax) * 100;
-  const cleared = state.full >= state.stage.fullTarget;
-  let fullWord = '空腹';
-  if (state.full >= RULES.fullMax) fullWord = '限界';
-  else if (cleared) fullWord = '満足！';
-  // 1個分ごとの目盛り
-  const steps = Math.round(RULES.fullMax / RULES.fullPerItem);
-  const ticks = Array.from({ length: steps - 1 }, (_, i) => `<s style="left:${((i + 1) / steps) * 100}%"></s>`).join('');
   const lowTime = state.time <= 10;
+  const cleared = state.full >= state.stage.fullTarget;
   return `
   <header class="hud">
     <div class="order-card">
@@ -89,15 +127,12 @@ function hud() {
         <p class="order-text">${state.stage.memo}</p>
       </div>
     </div>
-    <div class="meter-row ${lowTime ? 'low' : ''}"><span>帰宅まで</span>
-      <div class="meter"><i class="time" style="width:${tPct}%"></i></div><b>${state.time}分</b></div>
-    <div class="meter-row full-row ${cleared ? 'cleared' : ''}"><span>満腹度</span>
-      <div class="meter full-meter">
-        <div class="goal-zone" style="left:${tgt}%"></div>
-        <i class="full" style="width:${fPct}%"></i>${ticks}
-        <em class="goal-line" style="left:${tgt}%"><span>${cleared ? 'クリア！' : 'ここまで食べればクリア'}</span></em>
-      </div>
-      <b>${fullWord}</b></div>
+    <div class="gauges">
+      <div class="g-clock ${lowTime ? 'low' : ''}" role="img" aria-label="ちひろの帰宅まで あと${state.time}分">
+        ${clockSVG(state.time / state.stage.time, 40)}<span>帰宅まで<b>あと${state.time}分</b></span></div>
+      <div class="g-belly ${cleared ? 'cleared' : ''}" role="img" aria-label="お腹：${fullWordOf()}">
+        ${bellySVG(false)}</div>
+    </div>
   </header>`;
 }
 
@@ -158,8 +193,7 @@ function checkPanel(it) {
   return `
   <div class="agroups">
     ${ACT_GROUPS.map((g) => `
-    <div class="agroup">
-      <div class="agroup-label">${g.label}</div>
+    <div class="agroup" aria-label="${g.label}">
       <div class="agroup-row" style="grid-template-columns:repeat(${g.press ? 3 : g.ids.length},1fr)">
         ${g.ids.map((id) => actButton(it, id)).join('')}
         ${g.press ? `<div class="press">
@@ -171,9 +205,9 @@ function checkPanel(it) {
       </div>
     </div>`).join('')}
   </div>
-  <p class="risk-legend">${riskDots(2)} 崩れやすさの目安</p>
+  ${state.acted ? '' : `<p class="risk-legend">${riskDots(2)} 崩れやすさ</p>`}
   <button class="eat-btn" data-act="eat" ${canDo(state, it, eat) ? '' : 'disabled'}>
-    ${ICON.eat}<span class="eat-main">完食する</span><span class="eat-sub">${eat.time}分・お腹が満たされ、正体が分かる。ただし無くなる</span>
+    ${ICON.eat}<span class="eat-main">完食する</span><span class="eat-sub">${eat.time}分</span>
   </button>`;
 }
 
@@ -247,15 +281,11 @@ function cookPanel(it) {
 
 // シート上部に固定するバー：残り時間・満腹度・図鑑・閉じる（スクロールしても常に見える）
 function sheetBar() {
-  const tPct = (state.time / state.stage.time) * 100;
-  const fPct = (state.full / RULES.fullMax) * 100;
-  const tgt = (state.stage.fullTarget / RULES.fullMax) * 100;
-  const cleared = state.full >= state.stage.fullTarget;
   return `
     <div class="sheet-bar">
       <div class="sb-meters">
-        <div class="sb-row ${state.time <= 10 ? 'low' : ''}"><span>帰宅まで</span><div class="sb-meter"><i class="time" style="width:${tPct}%"></i></div><b>${state.time}分</b></div>
-        <div class="sb-row ${cleared ? 'cleared' : ''}"><span>満腹度</span><div class="sb-meter"><i class="full" style="width:${fPct}%"></i><em style="left:${tgt}%"></em></div><b>${cleared ? '満足！' : ''}</b></div>
+        <div class="g-clock mini ${state.time <= 10 ? 'low' : ''}" role="img" aria-label="ちひろの帰宅まで あと${state.time}分">${clockSVG(state.time / state.stage.time, 28)}<b>あと${state.time}分</b></div>
+        <div class="g-belly mini ${state.full >= state.stage.fullTarget ? 'cleared' : ''}" role="img" aria-label="お腹：${fullWordOf()}">${bellySVG(true)}</div>
       </div>
       <button class="mini-zukan" data-zukan="1" aria-label="図鑑を開く">${ZUKAN_ICON}</button>
       <button class="close" data-close="1" aria-label="閉じる">×</button>
@@ -280,9 +310,9 @@ function sheet() {
         <div class="guess">${GUESS.map((g, i) => `<button class="g${i} ${it.guess === i ? 'on' : ''}" data-guess="${i}">${FLAG_SVG[i]}${g}</button>`).join('')}</div>
       </div>
     </div>
-    <h3>メモ</h3>
-    <ul class="notes">${notes}</ul>
-    <div class="tabs">
+    <div class="notebook"><h3>メモ</h3>
+    <ul class="notes">${notes}</ul></div>
+    <div class="tabs" role="tablist">
       <button class="${state.tab === 'check' ? 'on' : ''}" data-tab="check">調べる・食べる</button>
       <button class="${state.tab === 'fix' ? 'on' : ''}" data-tab="fix">直す・隠す</button>
       ${canRemake(it) ? `<button class="${state.tab === 'cook' ? 'on' : ''}" data-tab="cook">作り直す</button>` : ''}
@@ -293,8 +323,8 @@ function sheet() {
 
 // ---- 図鑑（本の見た目） --------------------------------------------
 // ページ：0 = 目次、1〜 = 各デザート、最後 = 調理の基本
-const ZUKAN_PAGES = ['index1', 'index2', 'tips', ...NAMES];
-const INDEX_SPLIT = 9; // 目次1ページ目に載せる数
+const ZUKAN_PAGES = ['index1', 'index2', 'howto', 'tips', ...NAMES];
+const INDEX_SPLIT = 10; // 目次1ページ目に載せる数
 let zukanPageMemory = 0; // 前回開いていたページ（ステージをまたいでも覚えておく）
 
 // 挿絵用の見本（生成テンプレートの中央値）
@@ -318,8 +348,13 @@ function zukanPage(key) {
     return `
       <h3 class="b-title">もくじ<small>${key === 'index1' ? '（1）' : '（2）'}</small></h3>
       ${key === 'index1' ? '<p class="b-note top">※ この本に書いてあるのは一般的な傾向です。冷蔵庫の中のひとつひとつが、必ずこの通りとは限りません。</p>' : ''}
-      <ol class="b-index">${part.map(({ k, i }) => `<li><button data-zpage="${i}"><span>${k === 'tips' ? '調理の基本' : LABEL[k]}</span><i></i><b>${pageNo(i)}</b></button></li>`).join('')}
+      <ol class="b-index">${part.map(({ k, i }) => `<li><button data-zpage="${i}"><span>${PAGE_LABEL[k] || LABEL[k]}</span><i></i><b>${pageNo(i)}</b></button></li>`).join('')}
       </ol>`;
+  }
+  if (key === 'howto') {
+    return `
+      <h3 class="b-title">あそびかた</h3>
+      <ul class="b-list">${HOWTO.map((l) => `<li>${l}</li>`).join('')}</ul>`;
   }
   if (key === 'tips') {
     return `
@@ -336,7 +371,17 @@ function zukanPage(key) {
     <ul class="b-list">${ZUKAN[key].map((l) => `<li>${l}</li>`).join('')}</ul>`;
 }
 
-// 目次を除いたページ番号（調理の基本＝1）
+const PAGE_LABEL = { howto: 'あそびかた', tips: '調理の基本' };
+const HOWTO = [
+  '妹のちひろはプリンが大好き。',
+  'ちひろの逆鱗に触れないように、お腹いっぱいになるまで冷蔵庫を漁ろう。',
+  'ちひろの言いつけは絶対。',
+  '食べるものはよく調べてから。ただし、調べすぎると痕跡が残るかも。',
+  '痕跡はできるだけ隠そう。',
+  'ちひろの分を食べちゃったら、自分で作るしかない。',
+];
+
+// 目次を除いたページ番号（あそびかた＝1）
 const pageNo = (i) => i - 1;
 
 function zukan() {
@@ -362,12 +407,26 @@ function zukan() {
   </section>`;
 }
 
+function confirmBoard() {
+  if (!state.confirmFinish) return '';
+  return `
+  <div class="overlay" data-unfinish="1"></div>
+  <section class="confirm-board" role="dialog" aria-label="ちひろの帰りを待つ">
+    <img src="assets/chihiro/sideglance.webp" alt="">
+    <p>もう、ちひろが帰ってくるまで待つ？</p>
+    <div class="cb-btns">
+      <button class="cb-no" data-unfinish="1">まだ漁る</button>
+      <button class="cb-yes" data-finish-ok="1">待つ</button>
+    </div>
+  </section>`;
+}
+
 function gameScreen() {
   return `${hud()}${fridge()}
   <footer class="foot">
     <button class="wait" data-finish="1">ちひろの帰りを待つ</button>
   </footer>
-  ${sheet()}`;
+  ${sheet()}${confirmBoard()}`;
 }
 
 function titleScreen() {
@@ -377,14 +436,10 @@ function titleScreen() {
       <img class="title-bg" src="assets/title.webp" alt="">
       <h1 class="title-logo"><img src="assets/logo.webp" alt="「プリン」は絶対食べるなよ！！"></h1>
     </div>
-    <ul class="rules">
-      <li>妹のちひろはプリンが大好き！</li>
-      <li>ちひろの逆鱗に触れないように、お腹一杯になるまで冷蔵庫を漁ろう！</li>
-      <li>ちひろの言いつけは絶対だ！</li>
-      <li>食べるものはよく調べてから食べよう！ただし、調べすぎたら痕跡が残っちゃうかも！</li>
-      <li>痕跡はできるだけ隠蔽しよう！</li>
-      <li>もしちひろの分を食べちゃったら、自分で作るしかない！？</li>
-    </ul>
+    <div class="title-note">
+      <figure><img src="assets/chihiro/smug.webp" alt=""><figcaption>ちひろ</figcaption></figure>
+      <p>ちひろのものには<br>手をつけるなよ！</p>
+    </div>
     <button class="start" data-start="1">冷蔵庫を開ける</button>
   </section>`;
 }
@@ -459,13 +514,14 @@ function finish() {
 
 function afterAction(lines) {
   state.lastLines = lines;
+  state.acted = true;
   if (state.time <= 0) finish();
 }
 
 const selected = () => state.items.find((i) => i.id === state.selected);
 
 app.addEventListener('click', (e) => {
-  const b = e.target.closest('button,[data-close],[data-zukan]');
+  const b = e.target.closest('button,[data-close],[data-zukan],[data-unfinish]');
   if (!b) return;
   const d = b.dataset;
 
@@ -511,9 +567,9 @@ app.addEventListener('click', (e) => {
   } else if (d.creampick) state.creamPick = true;
   else if (d.creamcancel) state.creamPick = false;
   else if (d.cancel) state.picking = false;
-  else if (d.finish) {
-    if (window.confirm('ちひろが帰ってくるまで飛ばしますか。')) finish();
-  }
+  else if (d.finish) state.confirmFinish = true;
+  else if (d.unfinish) state.confirmFinish = false;
+  else if (d.finishOk) { state.confirmFinish = false; finish(); }
   render();
 });
 
