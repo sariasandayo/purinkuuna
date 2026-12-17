@@ -749,3 +749,15 @@ button:focus-visible { outline: 2px solid #2f5d8a; outline-offset: 2px; }
 .title-note figcaption { font-size: 11px; font-weight: 700; color: #8a7d45; }
 .belly-label { font-family: var(--font-pop); font-size: 9px; fill: #2f7a45; }
 .g-belly.cleared .belly-label { fill: #1f6a35; }
+
+/* タイトル：画面の高さいっぱいに配置（絵は上、付箋は残りの中央、ボタンは親指の届く下） */
+#app:has(> .title) { padding-bottom: 0; }
+.title {
+  display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+  padding: 12px 0 calc(32px + env(safe-area-inset-bottom));
+}
+.title .title-note { margin-top: auto; margin-bottom: auto; transform: rotate(-1.2deg) scale(1.08); }
+.title .start { margin-top: 24px; padding: 16px; font-size: 18px; }
+.title .title-hero { aspect-ratio: 1 / 1; max-height: 56vh; max-height: 56dvh; width: auto; flex-shrink: 0; }
+.title .title-hero .title-bg { object-position: 74% 50%; }
+.title .title-logo { width: 64%; top: 3%; left: 3%; }
