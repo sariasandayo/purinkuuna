@@ -761,3 +761,6 @@ button:focus-visible { outline: 2px solid #2f5d8a; outline-offset: 2px; }
 .title .title-hero { aspect-ratio: 1 / 1; max-height: 56vh; max-height: 56dvh; width: auto; flex-shrink: 0; }
 .title .title-hero .title-bg { object-position: 74% 50%; }
 .title .title-logo { width: 64%; top: 3%; left: 3%; }
+/* ロゴがちひろの頭にかからないよう、絵を少し左寄りに切り抜き、ロゴを壁の範囲に収める */
+.title .title-hero .title-bg { object-position: 56% 50%; }
+.title .title-logo { width: 49%; top: 4%; left: 2%; }
